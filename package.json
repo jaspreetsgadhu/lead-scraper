@@ -1,0 +1,14 @@
+{
+  "name": "lead-scraper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local mini app: scrape business websites for a search term/location and extract contact emails to CSV.",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

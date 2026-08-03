@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lead Scraper</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f8;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #666;
+    --border: #e2e2e2;
+    --accent: #2563eb;
+    --accent-hover: #1d4ed8;
+    --error: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --card: #1c1c1e;
+      --text: #f0f0f0;
+      --muted: #9a9a9a;
+      --border: #333;
+      --accent: #3b82f6;
+      --accent-hover: #60a5fa;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 2rem 1rem;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+  p.sub { color: var(--muted); margin-top: 0; font-size: 0.9rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  label { display: block; font-size: 0.85rem; margin-bottom: 0.3rem; color: var(--muted); }
+  input {
+    width: 100%;
+    padding: 0.55rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.95rem;
+    margin-bottom: 0.9rem;
+  }
+  .row { display: flex; gap: 0.75rem; }
+  .row > div { flex: 1; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 0.6rem 1.2rem;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-hover); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  button.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .status { font-size: 0.85rem; color: var(--muted); margin-top: 0.75rem; min-height: 1.2em; }
+  .error { color: var(--error); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { text-align: left; padding: 0.5rem 0.4rem; border-bottom: 1px solid var(--border); word-break: break-all; }
+  th { color: var(--muted); font-weight: 600; }
+  .actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+  .count { font-size: 0.9rem; color: var(--muted); }
+  .empty { color: var(--muted); font-size: 0.9rem; text-align: center; padding: 1.5rem 0; }
+  .banner {
+    padding: 0.65rem 0.9rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    margin-bottom: 1rem;
+  }
+  .banner.ok { background: rgba(37, 99, 235, 0.12); color: var(--accent); }
+  .banner.warn { background: rgba(220, 38, 38, 0.12); color: var(--error); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔎 Lead Scraper</h1>
+  <p class="sub">Search a business niche, scrape their websites for public emails, export to CSV.</p>
+  <div class="banner" id="banner" style="display:none"></div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="query">Business type</label>
+        <input id="query" placeholder="e.g. dentists" />
+      </div>
+      <div>
+        <label for="location">Location</label>
+        <input id="location" placeholder="e.g. Calgary" />
+      </div>
+    </div>
+    <label for="limit">Max sites to scrape</label>
+    <input id="limit" type="number" value="10" min="1" max="50" />
+    <button id="runBtn">Run scrape</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card" id="resultsCard" style="display:none">
+    <div class="actions">
+      <div class="count" id="count"></div>
+      <button class="secondary" id="exportBtn">Export CSV</button>
+    </div>
+    <div id="tableWrap"></div>
+  </div>
+</div>
+
+<script>
+const banner = document.getElementById('banner');
+fetch('/api/status').then(r => r.json()).then(({ serpApiConfigured }) => {
+  banner.style.display = 'block';
+  if (serpApiConfigured) {
+    banner.className = 'banner ok';
+    banner.textContent = '✓ SerpApi key detected — using live Google Maps results.';
+  } else {
+    banner.className = 'banner warn';
+    banner.textContent = '⚠ No SerpApi key found. Copy lead-scraper/.env.example to .env and add your key from serpapi.com, then restart the server — otherwise Google Maps search will likely return 0 results.';
+  }
+}).catch(() => {});
+
+const runBtn = document.getElementById('runBtn');
+const exportBtn = document.getElementById('exportBtn');
+const statusEl = document.getElementById('status');
+const resultsCard = document.getElementById('resultsCard');
+const tableWrap = document.getElementById('tableWrap');
+const countEl = document.getElementById('count');
+
+runBtn.addEventListener('click', async () => {
+  const query = document.getElementById('query').value.trim();
+  const location = document.getElementById('location').value.trim();
+  const limit = document.getElementById('limit').value;
+
+  if (!query) {
+    statusEl.textContent = 'Enter a business type first.';
+    statusEl.className = 'status error';
+    return;
+  }
+
+  runBtn.disabled = true;
+  statusEl.className = 'status';
+  statusEl.textContent = 'Scraping… this can take 10-30s depending on site count.';
+  resultsCard.style.display = 'none';
+
+  try {
+    const res = await fetch('/api/scrape', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, location, limit })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Scrape failed');
+
+    statusEl.textContent = `Done. Scraped ${data.sitesScraped} site(s), ${data.sitesWithNoContact} had no email or phone found.`;
+
+    if (data.leads.length === 0) {
+      tableWrap.innerHTML = '<div class="empty">No contacts found. Try a different search term, or Google may have blocked/changed the response.</div>';
+    } else {
+      const rows = data.leads.map(r =>
+        `<tr>
+          <td>${escapeHtml(r.name || '—')}</td>
+          <td><a href="${escapeHtml(r.website)}" target="_blank" rel="noopener">${escapeHtml(r.website)}</a></td>
+          <td>${escapeHtml(r.phone || '—')}</td>
+          <td>${escapeHtml(r.emails.join(', ') || '—')}</td>
+        </tr>`
+      ).join('');
+      tableWrap.innerHTML = `<table><thead><tr><th>Name</th><th>Website</th><th>Phone</th><th>Emails</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+    countEl.textContent = `${data.leads.length} lead(s) found`;
+    resultsCard.style.display = 'block';
+  } catch (err) {
+    statusEl.className = 'status error';
+    statusEl.textContent = err.message;
+  } finally {
+    runBtn.disabled = false;
+  }
+});
+
+exportBtn.addEventListener('click', () => {
+  window.location.href = '/api/export';
+});
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+</script>
+</body>
+</html>
